@@ -91,22 +91,21 @@ def _max_slice_rows(index: int, keys: int, topk: int, budget_mb: int) -> int:
     when at least one wave fits (else 16-row aligned, at least `_MIN_SLICE_ROWS`)."""
     ftk = import_flashtopk()
     budget = max(budget_mb, 1) * 1024 * 1024
-    lo, hi = _MIN_SLICE_ROWS, _MAX_SLICE_ROWS
-    if (
-        ftk.workspace_bytes(
-            lo, keys, topk=topk, chunk_size=lo, return_scores=False, device=index
+
+    def fits(r: int) -> bool:
+        return (
+            ftk.workspace_bytes(
+                r, keys, topk=topk, chunk_size=r, return_scores=False, device=index
+            )
+            <= budget
         )
-        > budget
-    ):
+
+    lo, hi = _MIN_SLICE_ROWS, _MAX_SLICE_ROWS
+    if not fits(lo):
         return lo
     while lo < hi:
         mid = (lo + hi + 1) // 2
-        if (
-            ftk.workspace_bytes(
-                mid, keys, topk=topk, chunk_size=mid, return_scores=False, device=index
-            )
-            <= budget
-        ):
+        if fits(mid):
             lo = mid
         else:
             hi = mid - 1
